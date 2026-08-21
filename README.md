@@ -1,37 +1,121 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Sweet Leads Bot
 
-## Getting Started
+An AI voice & text sales agent embedded on a website. It talks to visitors, answers questions, captures leads, books appointments — and for visitors who represent a business, it runs a full outbound lead-generation pipeline: a discovery interview, Boolean-search prospecting across multiple platforms, and gated outreach (email/WhatsApp) once the business owner explicitly approves it.
 
-First, run the development server:
+## Tech stack
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+**Framework / frontend**
+- [Next.js 16](https://nextjs.org) (App Router, Turbopack) + React 19 + TypeScript
+- Tailwind CSS v4
+- `lucide-react` (icons), `gsap` (animation), `class-variance-authority` / `tailwind-merge` (styling utilities)
+- `@react-three/fiber`, `@react-three/drei`, `three` — a 3D hero scene exists in the codebase (`src/components/canvas/`) but isn't currently mounted (see [Not currently wired in](#not-currently-wired-in))
+
+**AI**
+- Multi-provider fallback chain: **Gemini → Claude → OpenAI → DeepSeek** (first success wins, each attempt time-boxed). Configurable via `AI_PROVIDER_ORDER`.
+- `@anthropic-ai/sdk`, `@google/generative-ai`, `openai` (also used for the DeepSeek client, which speaks the OpenAI-compatible wire format)
+- Tool calling for side-effecting actions (capture a lead, register a business, book an appointment, start outreach)
+
+**Voice**
+- Speech-to-text: browser Web Speech API (client-side, no server dependency)
+- Text-to-speech: `msedge-tts` (Microsoft Edge neural voices), server-side via `/api/tts`
+
+**Data store**
+- **Google Sheets** as the entire datastore (via `googleapis`) — no traditional database. Separate tabs for leads, business registrations, auth accounts/sessions, prospects, and outreach attempts.
+
+**File understanding**
+- `pdf-parse` (PDF), `mammoth` (.docx), `exceljs` (.xlsx) — extracted text is handed to the chat model as ordinary conversation content. Images go straight to the AI providers' vision input, a separate path from file extraction.
+
+**Outbound lead-gen pipeline**
+- [Serper.dev](https://serper.dev) — Google search API used for Boolean-search prospecting (not scraping — LinkedIn/Instagram/Facebook prohibit that in their ToS)
+- [Resend](https://resend.com) — outreach and lead-sheet delivery email
+- Meta WhatsApp Business Cloud API — outreach messages (template-based, per WhatsApp's business-messaging policy)
+- Twilio — **stubbed only, not wired up** (see below)
+
+**Auth**
+- Custom email/password auth: `bcryptjs` for hashing, an httpOnly session cookie, accounts/sessions stored in Google Sheets (no third-party auth provider)
+
+## How it works
+
+### Chat flow
+1. A visitor opens the widget (`AgentExperience` → `BoltStyleChat`, the app's single mounted page). Their locale is detected client-side by IP (`useLocale`); non-English-speaking visitors get a language choice banner.
+2. Each message goes to `POST /api/chat`, which:
+   - Validates/rate-limits the request (`lib/ai/guardrails.ts`).
+   - Asks the provider chain for a response *and* any tool calls it wants to make (`runChain` in `lib/ai/chain.ts`).
+   - If the model called a tool (`capture_lead`, `register_business`, `book_appointment`, `start_outreach`), executes it (`lib/crm/handlers.ts`) and streams a natural-language acknowledgment back.
+   - Streams the reply to the client over Server-Sent Events; the client (`useChat.ts`) renders it incrementally and optionally speaks it via `/api/tts`.
+3. Everything the model does or learns is logged to Google Sheets in the background — logging never blocks or breaks the chat response even if Sheets isn't configured.
+
+### The outbound lead-gen pipeline
+This is the bigger feature layered on top of the base chatbot, for visitors who represent a business:
+
+1. **Discovery** — the model conducts a short, one-question-at-a-time interview (business name → niche → target audience/location → contact email), calling `register_business` as each fact is learned (`lib/crm/business-profile.ts` tracks when discovery is "complete").
+2. **Prospecting (automatic)** — once discovery is complete, `lib/prospecting/trigger.ts` fires in the background: it builds Boolean search queries per platform (LinkedIn, Instagram, Facebook, Pinterest, remote job boards, business directories, Google Maps — `lib/prospecting/queries.ts`), runs them through Serper.dev, dedupes/filters the results, and writes them to a `Prospects` sheet tab. It then emails the compiled list to the business owner via Resend. **This step never contacts a third party**, so it needs no confirmation.
+3. **Outreach (gated)** — actually messaging the found prospects is a separate, explicit step. The model will only call `start_outreach` after the business owner gives clear, affirmative confirmation ("yes, send it") — this is enforced by the tool's own instructions to the model, not a UI control. `lib/prospecting/outreach.ts` then sends capped-batch email/WhatsApp messages and logs every attempt to an `Outreach` sheet tab.
+4. **Calling** — intentionally **not implemented**. `lib/calling/twilio-stub.ts` documents the intended shape (Twilio + a TwiML webhook streaming the existing TTS voice) but throws if called. It's restricted by type to leads who gave consent through `capture_lead`/`book_appointment` — never Boolean-search prospects — because automated calls to non-consenting numbers are illegal per-call under TCPA and equivalent laws elsewhere.
+
+### Multi-provider fallback
+Every AI call goes through `runChain`/`runStreamChain` (`lib/ai/chain.ts`), which tries providers in order (default Gemini → Claude → OpenAI → DeepSeek), time-boxing each attempt and falling through to the next on failure. If every provider fails (e.g. an account is out of credits), the visitor sees a friendly "having trouble connecting" message rather than an error.
+
+## Project structure
+
+```
+src/
+  app/
+    api/
+      auth/            signup, login, logout
+      chat/            main chat endpoint (SSE streaming, tool execution)
+      crm/lead/         standalone lead-capture endpoint (non-chat sources)
+      extract-text/     PDF/.docx/.xlsx/text extraction for chat attachments
+      leads/prospect/   standalone prospecting-pipeline trigger (testing/ops)
+      tts/              text-to-speech synthesis
+    page.tsx, layout.tsx, error.tsx, loading.tsx, globals.css
+  components/
+    AgentExperience.tsx     mount point for the whole app
+    ui/bolt-style-chat.tsx  the actual chat UI (sidebar, header, messages, input)
+    auth/AuthModal.tsx      sign in / sign up modal
+    chat/LocaleGreetingBanner.tsx
+    canvas/, homepage/      earlier 3D-hero / marketing-page components — not currently mounted
+  hooks/                 useChat, useAuth, useLocale, useSpeechRecognition, useTextToSpeech, ...
+  lib/
+    ai/                  provider chain, tool definitions, system prompt, guardrails
+    crm/                 lead/appointment/business-profile handlers + Sheets writer
+    prospecting/         Boolean queries, search provider, aggregation, pipeline, outreach
+    email/               Resend client + templates
+    whatsapp/            WhatsApp Cloud API client
+    calling/             Twilio stub (not wired up)
+    auth/                session cookie constants
+    net/retry.ts         shared exponential-backoff retry helper
+    google-sheets.ts     low-level Sheets tab read/write primitives
+    locale/country-map.ts  country → language/voice mapping
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Environment variables
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+| Variable | Purpose |
+|---|---|
+| `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `OPENAI_API_KEY`, `DEEPSEEK_API_KEY` | AI provider chain. At least one must have credits for the bot to respond. |
+| `AI_PROVIDER_ORDER` | Optional comma-separated override of provider fallback order. |
+| `GOOGLE_SERVICE_ACCOUNT_EMAIL`, `GOOGLE_PRIVATE_KEY`, `GOOGLE_SHEET_ID`, `GOOGLE_SHEET_TAB_NAME` | Google Sheets datastore (all logging/CRM features degrade gracefully — not crash — if unset). |
+| `SERPER_API_KEY` | Boolean-search prospecting. Pipeline no-ops gracefully if unset. |
+| `RESEND_API_KEY`, `RESEND_FROM_EMAIL` | Outbound email (lead-sheet delivery + outreach). |
+| `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_TEMPLATE_NAME`, `WHATSAPP_TEMPLATE_LANG` | WhatsApp outreach via Meta's Cloud API. |
+| `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_PHONE_NUMBER` | Referenced only by the unwired calling stub — not currently used by any live code path. |
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+None of these are committed — set them in `.env.local`.
 
-## Learn More
+## Getting started
 
-To learn more about Next.js, take a look at the following resources:
+```bash
+npm install
+npm run dev      # http://localhost:3000
+npm run build    # production build
+npm run lint
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Not currently wired in
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+A few components exist in the codebase from earlier iterations but aren't part of the live app (the mounted page renders `BoltStyleChat` directly):
+- `src/components/canvas/` — a 3D reactive-mesh hero scene (three.js/R3F/drei + gsap), code-split and WebGL-gated, but never imported by any active page.
+- `src/components/homepage/` — marketing sections (hero, about, contact, custom-service) with no importers.
 
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
-"# sweet-leads-bot" 
+Both are safe to ignore, delete, or revive depending on future direction — they don't affect the running app either way.

@@ -37,7 +37,7 @@ export const TOOLS: ToolDefinition[] = [
   {
     name: "register_business",
     description:
-      "Record that a visitor represents a business that wants to use this product for their own company. Call this once you know their business name, even if other details are still missing.",
+      "Record that a visitor represents a business that wants to use this product for their own company. Call this once you know their business name, even if other details are still missing — and again each time you learn a new field. Collect the fields one at a time through natural conversation (business name, then niche, then who they're targeting, then location, then a contact email), never as a form dump.",
     parameters: {
       type: "object",
       properties: {
@@ -54,6 +54,45 @@ export const TOOLS: ToolDefinition[] = [
         domain: {
           type: "string",
           description: "Their business's website domain, if known.",
+        },
+        targetAudience: {
+          type: "string",
+          description:
+            "Who they want as customers/leads, e.g. 'Founders and CEOs of small e-commerce stores'.",
+        },
+        targetLocation: {
+          type: "string",
+          description:
+            "The geography or work model they're targeting, e.g. 'London', 'Abu Dhabi', or 'Remote'.",
+        },
+        contactEmail: {
+          type: "string",
+          description:
+            "The business owner's email address — used to send them their prospect list once it's ready.",
+        },
+        contactPhone: {
+          type: "string",
+          description: "The business owner's phone number, if given.",
+        },
+      },
+      required: ["businessName"],
+    },
+  },
+  {
+    name: "start_outreach",
+    description:
+      "Send introductory outreach messages (email and/or WhatsApp) to the prospects already found for this business. Only call this after the business owner has given clear, explicit, affirmative confirmation in their own words (e.g. 'yes, send it', 'go ahead') — never infer consent from silence, a vague 'ok', or them simply moving on to another topic. If they haven't been asked yet, ask a direct yes/no question first and wait for their reply before calling this.",
+    parameters: {
+      type: "object",
+      properties: {
+        businessName: {
+          type: "string",
+          description: "The business whose prospect list to send outreach to.",
+        },
+        channels: {
+          type: "array",
+          items: { type: "string", enum: ["email", "whatsapp"] },
+          description: "Which channels to use. Defaults to email if omitted.",
         },
       },
       required: ["businessName"],
@@ -80,4 +119,10 @@ export const TOOLS: ToolDefinition[] = [
       required: ["contact", "preferredTime"],
     },
   },
+  // No "place_call" tool here on purpose: outbound calling only ever makes
+  // sense for leads who already gave consent through capture_lead/
+  // book_appointment (see lib/calling/twilio-stub.ts), and there's no
+  // Twilio account configured yet to actually place a call. Add it once
+  // that's wired up — don't expose a tool the model can't back with a
+  // real integration.
 ];

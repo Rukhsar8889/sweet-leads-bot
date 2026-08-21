@@ -252,7 +252,17 @@ function ChatInput({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ filename: file.name, mimeType: file.type, data: base64 }),
       })
-      const json = await res.json()
+
+      let json: { error?: string; text?: string; truncated?: boolean }
+      try {
+        json = await res.json()
+      } catch {
+        // An empty/cut-off response body (a network blip, a dev-server
+        // reload mid-request) shouldn't surface a raw "Unexpected end of
+        // JSON input" parse exception to the visitor.
+        throw new Error('Could not read that file — please try again.')
+      }
+
       if (!res.ok) throw new Error(json.error || 'Could not read that file.')
       const suffix = json.truncated ? '\n[...truncated]' : ''
       setMessage((prev) => `${prev}${prev ? '\n\n' : ''}[Attached file: ${file.name}]\n${json.text}${suffix}`)
@@ -418,18 +428,24 @@ function RayBackground() {
       <div
         className="absolute left-1/2 -translate-x-1/2 w-[4000px] h-[1800px] sm:w-[6000px]"
         style={{
-          background: `radial-gradient(circle at center 800px, rgba(253, 71, 102, 0.8) 0%, rgba(253, 71, 102, 0.35) 14%, rgba(253, 71, 102, 0.18) 18%, rgba(253, 71, 102, 0.08) 22%, rgba(17, 17, 20, 0.2) 25%)`
+          background: `radial-gradient(circle at center 1050px, rgba(253, 71, 102, 0.55) 0%, rgba(253, 71, 102, 0.32) 10%, rgba(253, 71, 102, 0.2) 16%, rgba(253, 71, 102, 0.12) 22%, rgba(253, 71, 102, 0.05) 30%, rgba(17, 17, 20, 0.15) 38%)`
         }}
       />
+      {/* Blurred so the arc reads as a soft, graduated glow band rather than
+       * a hard curve — a crisp edge here would cut across message text
+       * sitting on top of it (bug reported: the old solid-white ring showed
+       * straight through the near-transparent assistant bubbles). Pushed
+       * further down (top-[320px] / sm:top-[68%] vs. the old 175px/50%) so
+       * it sits below the message column instead of through its middle. */}
       <div
-        className="absolute top-[175px] left-1/2 w-[1600px] h-[1600px] sm:top-1/2 sm:w-[3043px] sm:h-[2865px]"
-        style={{ transform: 'translate(-50%) rotate(180deg)' }}
+        className="absolute top-[320px] left-1/2 w-[1600px] h-[1600px] sm:top-[68%] sm:w-[3043px] sm:h-[2865px]"
+        style={{ transform: 'translate(-50%) rotate(180deg)', filter: 'blur(36px)' }}
       >
-        <div className="absolute w-full h-full rounded-full -mt-[13px]" style={{ background: 'radial-gradient(43.89% 25.74% at 50.02% 97.24%, #111114 0%, #0f0f0f 100%)', border: '16px solid white', transform: 'rotate(180deg)', zIndex: 5 }} />
-        <div className="absolute w-full h-full rounded-full bg-[#0f0f0f] -mt-[11px]" style={{ border: '23px solid #ffd6dd', transform: 'rotate(180deg)', zIndex: 4 }} />
-        <div className="absolute w-full h-full rounded-full bg-[#0f0f0f] -mt-[8px]" style={{ border: '23px solid #ffabb9', transform: 'rotate(180deg)', zIndex: 3 }} />
-        <div className="absolute w-full h-full rounded-full bg-[#0f0f0f] -mt-[4px]" style={{ border: '23px solid #ff7a91', transform: 'rotate(180deg)', zIndex: 2 }} />
-        <div className="absolute w-full h-full rounded-full bg-[#0f0f0f]" style={{ border: '20px solid #fd4766', boxShadow: '0 -15px 24.8px rgba(253, 71, 102, 0.6)', transform: 'rotate(180deg)', zIndex: 1 }} />
+        <div className="absolute w-full h-full rounded-full -mt-[13px]" style={{ background: 'radial-gradient(43.89% 25.74% at 50.02% 97.24%, #111114 0%, #0f0f0f 100%)', border: '14px solid rgba(255,255,255,0.4)', transform: 'rotate(180deg)', zIndex: 5 }} />
+        <div className="absolute w-full h-full rounded-full bg-[#0f0f0f] -mt-[11px]" style={{ border: '23px solid rgba(255,214,221,0.75)', transform: 'rotate(180deg)', zIndex: 4 }} />
+        <div className="absolute w-full h-full rounded-full bg-[#0f0f0f] -mt-[8px]" style={{ border: '23px solid rgba(255,171,185,0.7)', transform: 'rotate(180deg)', zIndex: 3 }} />
+        <div className="absolute w-full h-full rounded-full bg-[#0f0f0f] -mt-[4px]" style={{ border: '23px solid rgba(255,122,145,0.65)', transform: 'rotate(180deg)', zIndex: 2 }} />
+        <div className="absolute w-full h-full rounded-full bg-[#0f0f0f]" style={{ border: '20px solid rgba(253,71,102,0.55)', boxShadow: '0 -15px 32px rgba(253, 71, 102, 0.45)', transform: 'rotate(180deg)', zIndex: 1 }} />
       </div>
     </div>
   )
@@ -483,7 +499,7 @@ function MessageStream({
             className={`max-w-[85%] rounded-2xl px-4 py-3 font-body text-[15px] leading-relaxed whitespace-pre-wrap ${
               m.role === 'user'
                 ? 'bg-[#fd4766] text-white'
-                : 'border border-white/[0.06] bg-white/[0.04] text-[#e5e5e7]'
+                : 'border border-white/[0.08] bg-[#151517]/90 backdrop-blur-md text-[#e5e5e7]'
             }`}
           >
             {m.content || (isStreaming && i === messages.length - 1 ? (

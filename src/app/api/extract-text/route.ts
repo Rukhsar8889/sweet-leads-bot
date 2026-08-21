@@ -1,5 +1,7 @@
 import type { NextRequest } from "next/server";
 import { PDFParse } from "pdf-parse";
+import mammoth from "mammoth";
+import ExcelJS from "exceljs";
 import { checkRateLimit } from "@/lib/ai/guardrails";
 
 export const runtime = "nodejs";
@@ -22,6 +24,28 @@ function isPdf(filename: string, mimeType: string): boolean {
   return mimeType === "application/pdf" || filename.toLowerCase().endsWith(".pdf");
 }
 
+// Legacy binary .doc (pre-2007 Word) has no reliable pure-JS parser and is
+// deliberately not supported — only the modern .docx zip/XML format, which
+// mammoth handles. Callers get a clear "unsupported" error, not a silent
+// mis-parse, if a .doc file is uploaded.
+function isDocx(filename: string, mimeType: string): boolean {
+  return (
+    mimeType === "application/vnd.openxmlformats-officedocument.wordprocessingml.document" ||
+    filename.toLowerCase().endsWith(".docx")
+  );
+}
+
+// Same story as legacy .doc: exceljs (like every practical pure-JS option)
+// only reads the modern .xlsx (OOXML) format, not the legacy 97-2003 binary
+// .xls format — a .xls upload gets a clear "unsupported" error instead of
+// a confusing parse failure.
+function isSpreadsheet(filename: string, mimeType: string): boolean {
+  return (
+    mimeType === "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" ||
+    filename.toLowerCase().endsWith(".xlsx")
+  );
+}
+
 function isSupportedText(filename: string, mimeType: string): boolean {
   if (mimeType.startsWith("text/") || mimeType === "application/json") {
     return true;
@@ -33,6 +57,28 @@ function isSupportedText(filename: string, mimeType: string): boolean {
 function truncate(text: string): { text: string; truncated: boolean } {
   if (text.length <= MAX_EXTRACTED_CHARS) return { text, truncated: false };
   return { text: text.slice(0, MAX_EXTRACTED_CHARS), truncated: true };
+}
+
+/** Renders a workbook as plain text (one block per sheet, rows joined with
+ * " | ") — compact enough to hand to the chat model as ordinary attached
+ * text, same as the PDF/plain-text paths below. */
+function workbookToText(workbook: ExcelJS.Workbook): string {
+  const sheets: string[] = [];
+  workbook.eachSheet((sheet) => {
+    const lines: string[] = [`# ${sheet.name}`];
+    sheet.eachRow((row) => {
+      const cells = (row.values as unknown[]).slice(1).map((v) => {
+        if (v === null || v === undefined) return "";
+        if (typeof v === "object" && "text" in (v as Record<string, unknown>)) {
+          return String((v as { text: unknown }).text);
+        }
+        return String(v);
+      });
+      lines.push(cells.join(" | "));
+    });
+    sheets.push(lines.join("\n"));
+  });
+  return sheets.join("\n\n");
 }
 
 export async function POST(req: NextRequest) {
@@ -84,16 +130,33 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    if (isDocx(filename, mimeType)) {
+      const buffer = Buffer.from(data, "base64");
+      const result = await mammoth.extractRawText({ buffer });
+      const { text, truncated } = truncate(result.value.trim());
+      return Response.json({ text, truncated });
+    }
+
+    if (isSpreadsheet(filename, mimeType)) {
+      const buffer = Buffer.from(data, "base64");
+      const workbook = new ExcelJS.Workbook();
+      await workbook.xlsx.load(buffer as unknown as ExcelJS.Buffer);
+      const { text, truncated } = truncate(workbookToText(workbook).trim());
+      return Response.json({ text, truncated });
+    }
+
     if (isSupportedText(filename, mimeType)) {
       const decoded = Buffer.from(data, "base64").toString("utf-8");
       const { text, truncated } = truncate(decoded.trim());
       return Response.json({ text, truncated });
     }
 
+    const isLegacyOfficeFormat = /\.(doc|xls|ppt)$/i.test(filename);
     return Response.json(
       {
-        error:
-          "Unsupported file type. Try a text, code, or PDF file.",
+        error: isLegacyOfficeFormat
+          ? "Legacy Office formats (.doc/.xls) aren't supported — please save as .docx/.xlsx or PDF and try again."
+          : "Unsupported file type. Try a text, code, PDF, Word (.docx), or Excel (.xlsx) file.",
       },
       { status: 415 },
     );

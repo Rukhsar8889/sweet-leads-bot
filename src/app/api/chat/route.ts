@@ -1,9 +1,12 @@
 import type { NextRequest } from "next/server";
+import { after } from "next/server";
 import { runChain, runStreamChain, AllProvidersFailedError } from "@/lib/ai/chain";
 import { TOOLS } from "@/lib/ai/tools";
 import { buildSystemPrompt, type LocaleContext } from "@/lib/ai/system-prompt";
 import { validateChatRequest, checkRateLimit } from "@/lib/ai/guardrails";
 import { executeToolCalls } from "@/lib/crm/handlers";
+import { normalizeBusinessProfileArgs } from "@/lib/crm/business-profile";
+import { maybeRunProspecting } from "@/lib/prospecting/trigger";
 import type { ChatMessage, ToolCall, ToolResult } from "@/lib/ai/types";
 import {
   logChatCompletion,
@@ -90,6 +93,18 @@ function logTurn(
           asStr(a.serviceNiche),
           asStr(a.domain),
         ),
+      );
+
+      // Auto-prospecting only ever searches + emails the business owner
+      // their own lead sheet (never contacts a third party), so it's safe
+      // to fire without a confirmation step. after() (Next 16) is the
+      // correct primitive for this new post-response work, unlike the
+      // bare .catch() above which predates it.
+      const profile = normalizeBusinessProfileArgs(a);
+      after(() =>
+        maybeRunProspecting(profile).catch((error) => {
+          console.error("[prospecting] maybeRunProspecting failed:", error);
+        }),
       );
     }
   }

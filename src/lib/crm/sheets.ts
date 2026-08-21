@@ -1,4 +1,5 @@
 import { google } from "googleapis";
+import { withRetry } from "@/lib/net/retry";
 
 /**
  * Sheet schema (row 1 should be this header, in this order):
@@ -51,22 +52,6 @@ function toRowValues(row: LeadRow): string[] {
     row.preferredTime ?? "",
     row.sourcePage ?? "",
   ];
-}
-
-async function withRetry<T>(fn: () => Promise<T>, attempts = 3): Promise<T> {
-  let lastError: unknown;
-  for (let attempt = 0; attempt < attempts; attempt++) {
-    try {
-      return await fn();
-    } catch (error) {
-      lastError = error;
-      if (attempt < attempts - 1) {
-        const delayMs = 500 * 2 ** attempt; // 500ms, 1s, 2s
-        await new Promise((resolve) => setTimeout(resolve, delayMs));
-      }
-    }
-  }
-  throw lastError;
 }
 
 export async function appendLeadRow(row: LeadRow): Promise<void> {

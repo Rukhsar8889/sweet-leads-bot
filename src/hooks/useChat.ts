@@ -172,7 +172,17 @@ export function useChat(locale?: LocaleContext | null) {
           for (const raw of events) {
             const line = raw.trim();
             if (!line.startsWith("data:")) continue;
-            const payload = JSON.parse(line.slice(5).trim()) as ChatEvent;
+
+            let payload: ChatEvent;
+            try {
+              payload = JSON.parse(line.slice(5).trim()) as ChatEvent;
+            } catch {
+              // A single truncated/malformed SSE chunk (e.g. the dev server
+              // hot-reloading mid-response) shouldn't surface a raw parse
+              // exception to the visitor — skip just that chunk and keep
+              // reading; the stream usually recovers on its own.
+              continue;
+            }
 
             if (payload.type === "provider") {
               setActiveProvider(payload.provider);

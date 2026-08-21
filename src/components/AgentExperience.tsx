@@ -14,9 +14,9 @@ export function AgentExperience() {
   return (
     <div className="h-screen w-full overflow-hidden bg-[#0f0f0f] text-white" suppressHydrationWarning>
       <BoltStyleChat
-        title="What can your AI sales agent"
-        subtitle="An interactive 3D voice & text agent for your website — answers questions, qualifies visitors, and books demos."
-        announcementText="AI Voice & Sales Bot Active"
+        title="What can your leads bot"
+        subtitle="An interactive leads or sales agent that find hyper-targeted leads through multi-platform searches, qualifying prospects, and booking meetings automatically."
+        announcementText="AI Sales Agent"
         placeholder="Ask a question or type a prompt to start..."
       />
     </div>

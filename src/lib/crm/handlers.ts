@@ -1,5 +1,7 @@
 import type { ToolCall, ToolResult } from "../ai/types";
 import { appendLeadRow, isSheetsConfigured } from "./sheets";
+import { normalizeBusinessProfileArgs, isDiscoveryComplete } from "./business-profile";
+import { runOutreachBatch, type OutreachChannel } from "../prospecting/outreach";
 
 function asString(value: unknown): string | undefined {
   return typeof value === "string" && value.trim() ? value.trim() : undefined;
@@ -79,15 +81,40 @@ async function bookAppointment(args: Record<string, unknown>) {
  * to the model.
  */
 async function registerBusiness(args: Record<string, unknown>) {
-  const businessName = asString(args.businessName);
-  if (!businessName) {
+  const profile = normalizeBusinessProfileArgs(args);
+  if (!profile.businessName) {
     return { status: "error" as const, error: "businessName is required" };
   }
   return {
     status: "recorded" as const,
+    ...profile,
+    discoveryComplete: isDiscoveryComplete(profile),
+  };
+}
+
+async function startOutreach(args: Record<string, unknown>) {
+  const businessName = asString(args.businessName);
+  if (!businessName) {
+    return { status: "error" as const, error: "businessName is required" };
+  }
+
+  const rawChannels = Array.isArray(args.channels) ? args.channels : undefined;
+  const channels: OutreachChannel[] =
+    rawChannels?.filter(
+      (c): c is OutreachChannel => c === "email" || c === "whatsapp",
+    ) ?? [];
+
+  const attempts = await runOutreachBatch(
     businessName,
-    serviceNiche: asString(args.serviceNiche),
-    domain: asString(args.domain),
+    channels.length ? channels : ["email"],
+  );
+
+  return {
+    status: "completed" as const,
+    total: attempts.length,
+    sent: attempts.filter((a) => a.status === "sent").length,
+    failed: attempts.filter((a) => a.status === "failed").length,
+    skipped: attempts.filter((a) => a.status === "skipped").length,
   };
 }
 
@@ -98,6 +125,7 @@ const HANDLERS: Record<
   capture_lead: captureLead,
   book_appointment: bookAppointment,
   register_business: registerBusiness,
+  start_outreach: startOutreach,
 };
 
 export async function executeToolCalls(

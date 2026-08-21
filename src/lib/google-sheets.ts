@@ -51,6 +51,27 @@ async function appendRawToSheet(tabName: string, values: (string | number)[]) {
   });
 }
 
+/** Same as appendToSheet but writes N rows in one round-trip (one
+ * values.append call) instead of one call per row — used when a single
+ * pipeline run (prospecting, outreach) produces many rows at once. Each
+ * row gets its own leading timestamp, same as appendToSheet. */
+export async function appendRowsToSheet(
+  tabName: string,
+  rows: (string | number)[][],
+): Promise<void> {
+  if (!SPREADSHEET_ID) throw new Error('GOOGLE_SHEET_ID is not set');
+  if (rows.length === 0) return;
+
+  await sheets.spreadsheets.values.append({
+    spreadsheetId: SPREADSHEET_ID,
+    range: `${tabName}!A:Z`,
+    valueInputOption: 'USER_ENTERED',
+    requestBody: {
+      values: rows.map((row) => [new Date().toISOString(), ...row]),
+    },
+  });
+}
+
 /** Full-tab read — used for point lookups (find a user by email, find a
  * session row by id). Google Sheets has no query/index API, so any lookup
  * means reading the whole tab; fine at prototype scale, not something to
@@ -110,6 +131,71 @@ export async function logBotUser(
   domain: string,
 ) {
   await appendToSheet('Users', [userId, businessName, serviceNiche, domain]);
+}
+
+const PROSPECTS_TAB = 'Prospects';
+const OUTREACH_TAB = 'Outreach';
+
+/** Prospects columns: [Timestamp, BusinessName, Platform, Title, URL, Snippet, MatchedQuery] */
+export async function appendProspectRows(
+  businessName: string,
+  prospects: Array<{
+    platform: string;
+    title: string;
+    url: string;
+    snippet: string;
+    matchedQuery: string;
+  }>,
+): Promise<void> {
+  await appendRowsToSheet(
+    PROSPECTS_TAB,
+    prospects.map((p) => [
+      businessName,
+      p.platform,
+      p.title,
+      p.url,
+      p.snippet,
+      p.matchedQuery,
+    ]),
+  );
+}
+
+export async function getProspectRows(businessName: string): Promise<string[][]> {
+  const rows = await getSheetRows(PROSPECTS_TAB);
+  // Columns: [Timestamp, BusinessName, Platform, Title, URL, Snippet, MatchedQuery]
+  return rows.filter((r) => r[1] === businessName);
+}
+
+/** Outreach columns: [Timestamp, BusinessName, ProspectURL, Channel, Contact, Status, Error, MessagePreview] */
+export async function appendOutreachRows(
+  businessName: string,
+  attempts: Array<{
+    prospectUrl: string;
+    channel: string;
+    contact?: string;
+    status: string;
+    error?: string;
+    messagePreview?: string;
+  }>,
+): Promise<void> {
+  await appendRowsToSheet(
+    OUTREACH_TAB,
+    attempts.map((a) => [
+      businessName,
+      a.prospectUrl,
+      a.channel,
+      a.contact ?? '',
+      a.status,
+      a.error ?? '',
+      a.messagePreview ?? '',
+    ]),
+  );
+}
+
+export async function getOutreachRows(businessName: string): Promise<string[][]> {
+  const rows = await getSheetRows(OUTREACH_TAB);
+  // Columns: [Timestamp, BusinessName, ProspectURL, ...]
+  return rows.filter((r) => r[1] === businessName);
 }
 
 // --- Auth accounts -----------------------------------------------------

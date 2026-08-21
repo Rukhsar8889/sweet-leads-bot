@@ -7,7 +7,7 @@ export const runtime = "nodejs";
 export const maxDuration = 30;
 
 const MAX_TTS_LENGTH = 2000;
-const DEFAULT_VOICE = "en-US-AriaNeural";
+const DEFAULT_VOICE = "en-IN-NeerjaNeural";
 
 export async function POST(req: NextRequest) {
   const ip = req.headers.get("x-forwarded-for") ?? "local";

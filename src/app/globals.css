@@ -1,34 +1,33 @@
 @import "tailwindcss";
 
 /*
-  Design tokens sourced from the `ui-ux-pro-max` skill:
-  - Palette: AI/Chatbot Platform purple+cyan (colors.csv) merged with
-    Smart Home/IoT Dashboard's dark surface scale, since this product is a
-    dark-first AI sales agent, not the light AI-platform default.
-  - Type pairing: "Tech Startup" — Space Grotesk (heading) + DM Sans (body),
-    explicitly tagged "AI products" in typography.csv.
+  Design tokens matched to the BoltStyleChat surface (the app's actual
+  screen): near-black ground (#0f0f0f) with a #fd4766 crimson primary and
+  a pink accent, so every page (including error/loading) renders in the
+  same theme as the chat UI instead of a separate palette.
+  Type pairing: Space Grotesk (heading) + DM Sans (body).
 */
 :root {
-  --background: #0f172a;
-  --foreground: #f8fafc;
+  --background: #0f0f0f;
+  --foreground: #ffffff;
 
-  --card: #1b2336;
-  --card-foreground: #f8fafc;
+  --card: #1a1a1e;
+  --card-foreground: #ffffff;
 
-  --primary: #7c3aed;
+  --primary: #fd4766;
   --on-primary: #ffffff;
-  --secondary: #a78bfa;
-  --on-secondary: #0f172a;
-  --accent: #0891b2;
-  --on-accent: #000000;
+  --secondary: #ff8fa3;
+  --on-secondary: #0f0f0f;
+  --accent: #ff8fa3;
+  --on-accent: #0f0f0f;
 
-  --muted: #272f42;
-  --muted-foreground: #94a3b8;
-  --border: #475569;
+  --muted: #1e1e22;
+  --muted-foreground: #8a8a8f;
+  --border: #27272a;
 
   --destructive: #ef4444;
   --on-destructive: #ffffff;
-  --ring: #7c3aed;
+  --ring: #fd4766;
 
   /* Glassmorphism (glassmorphism style, styles.csv) */
   --glass-bg: rgba(255, 255, 255, 0.08);

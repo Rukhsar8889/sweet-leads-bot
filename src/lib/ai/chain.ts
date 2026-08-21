@@ -19,14 +19,24 @@ const REGISTRY: Record<ProviderId, AiProvider> = {
 // should outperform Gemini once they actually respond instead of erroring.
 const DEFAULT_ORDER: ProviderId[] = ["gemini", "claude", "openai", "deepseek"];
 
-function providerOrder(): ProviderId[] {
+type ChainOptions = {
+  /** Filters the order down to vision-capable providers only — DeepSeek's
+   * chat model doesn't support image input, so it's skipped entirely for
+   * any turn carrying an attachment rather than silently dropping the
+   * image or erroring. */
+  requireVision?: boolean;
+};
+
+function providerOrder(options?: ChainOptions): ProviderId[] {
   const configured = process.env.AI_PROVIDER_ORDER;
-  if (!configured) return DEFAULT_ORDER;
   const ids = configured
-    .split(",")
-    .map((s) => s.trim()) as ProviderId[];
+    ? (configured.split(",").map((s) => s.trim()) as ProviderId[])
+    : DEFAULT_ORDER;
   const known = ids.filter((id) => id in REGISTRY);
-  return known.length > 0 ? known : DEFAULT_ORDER;
+  const base = known.length > 0 ? known : DEFAULT_ORDER;
+  return options?.requireVision
+    ? base.filter((id) => REGISTRY[id].supportsVision)
+    : base;
 }
 
 export type ChainAttemptError = { provider: ProviderId; error: unknown };
@@ -70,9 +80,10 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
  * network error or timeout. */
 export async function runChain<T>(
   fn: (provider: AiProvider) => Promise<T>,
+  options?: ChainOptions,
 ): Promise<{ result: T; provider: ProviderId }> {
   const attempts: ChainAttemptError[] = [];
-  for (const id of providerOrder()) {
+  for (const id of providerOrder(options)) {
     try {
       const result = await withTimeout(fn(REGISTRY[id]), TIMEOUT_MS);
       return { result, provider: id };
@@ -91,9 +102,10 @@ export async function runChain<T>(
  */
 export async function runStreamChain(
   fn: (provider: AiProvider) => AsyncGenerator<string>,
+  options?: ChainOptions,
 ): Promise<{ stream: AsyncGenerator<string>; provider: ProviderId }> {
   const attempts: ChainAttemptError[] = [];
-  for (const id of providerOrder()) {
+  for (const id of providerOrder(options)) {
     const generator = fn(REGISTRY[id]);
     try {
       const first = await withTimeout(generator.next(), TIMEOUT_MS);

@@ -1,11 +1,60 @@
-import type { ChatMessage } from "./types";
+import type { ChatMessage, ImageAttachment } from "./types";
 
 const MAX_MESSAGE_LENGTH = 4000;
 const MAX_HISTORY_MESSAGES = 40;
+const MAX_ATTACHMENTS_PER_MESSAGE = 4;
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024; // 5MB, before base64 overhead
+const MAX_IMAGE_BASE64_LENGTH = Math.ceil((MAX_IMAGE_BYTES * 4) / 3);
+const ALLOWED_IMAGE_MIME_TYPES = new Set([
+  "image/png",
+  "image/jpeg",
+  "image/webp",
+  "image/gif",
+]);
 
 type ValidationResult =
   | { ok: true; messages: ChatMessage[] }
   | { ok: false; error: string };
+
+function validateAttachments(
+  raw: unknown,
+): { ok: true; attachments: ImageAttachment[] } | { ok: false; error: string } {
+  if (raw === undefined) return { ok: true, attachments: [] };
+  if (!Array.isArray(raw)) {
+    return { ok: false, error: "attachments must be an array" };
+  }
+  if (raw.length > MAX_ATTACHMENTS_PER_MESSAGE) {
+    return {
+      ok: false,
+      error: `A message may include at most ${MAX_ATTACHMENTS_PER_MESSAGE} attachments`,
+    };
+  }
+
+  const attachments: ImageAttachment[] = [];
+  for (const item of raw) {
+    if (typeof item !== "object" || item === null) {
+      return { ok: false, error: "Each attachment must be an object" };
+    }
+    const { type, mimeType, data } = item as Record<string, unknown>;
+    if (type !== "image") {
+      return { ok: false, error: "Only image attachments are supported" };
+    }
+    if (typeof mimeType !== "string" || !ALLOWED_IMAGE_MIME_TYPES.has(mimeType)) {
+      return {
+        ok: false,
+        error: "Image must be png, jpeg, webp, or gif",
+      };
+    }
+    if (typeof data !== "string" || !data) {
+      return { ok: false, error: "Attachment data must be a base64 string" };
+    }
+    if (data.length > MAX_IMAGE_BASE64_LENGTH) {
+      return { ok: false, error: "Image exceeds the 5MB size limit" };
+    }
+    attachments.push({ type: "image", mimeType, data });
+  }
+  return { ok: true, attachments };
+}
 
 export function validateChatRequest(body: unknown): ValidationResult {
   if (typeof body !== "object" || body === null) {
@@ -28,15 +77,23 @@ export function validateChatRequest(body: unknown): ValidationResult {
     if (typeof raw !== "object" || raw === null) {
       return { ok: false, error: "Each message must be an object" };
     }
-    const { role, content } = raw as { role?: unknown; content?: unknown };
+    const { role, content, attachments } = raw as {
+      role?: unknown;
+      content?: unknown;
+      attachments?: unknown;
+    };
     if (role !== "user" && role !== "assistant") {
       return { ok: false, error: "role must be 'user' or 'assistant'" };
     }
     if (typeof content !== "string") {
       return { ok: false, error: "content must be a string" };
     }
+
+    const attachmentResult = validateAttachments(attachments);
+    if (!attachmentResult.ok) return attachmentResult;
+
     const trimmed = content.trim();
-    if (!trimmed) {
+    if (!trimmed && attachmentResult.attachments.length === 0) {
       return { ok: false, error: "Message content cannot be empty" };
     }
     if (trimmed.length > MAX_MESSAGE_LENGTH) {
@@ -45,7 +102,13 @@ export function validateChatRequest(body: unknown): ValidationResult {
         error: `Message exceeds ${MAX_MESSAGE_LENGTH} characters`,
       };
     }
-    parsed.push({ role, content: trimmed });
+    parsed.push({
+      role,
+      content: trimmed,
+      ...(attachmentResult.attachments.length
+        ? { attachments: attachmentResult.attachments }
+        : {}),
+    });
   }
 
   if (parsed[parsed.length - 1].role !== "user") {

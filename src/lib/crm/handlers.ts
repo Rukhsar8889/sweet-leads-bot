@@ -12,9 +12,13 @@ function asString(value: unknown): string | undefined {
  * GOOGLE_SHEET_ID are set, this same code path writes real rows.
  */
 async function captureLead(args: Record<string, unknown>) {
-  const contact = asString(args.contact);
+  const contact =
+    asString(args.contact) ?? asString(args.email) ?? asString(args.phone);
   if (!contact) {
-    return { status: "error" as const, error: "contact is required" };
+    return {
+      status: "error" as const,
+      error: "email, phone, or contact is required",
+    };
   }
 
   const row = {
@@ -67,12 +71,33 @@ async function bookAppointment(args: Record<string, unknown>) {
   return { status: "booked" as const, persisted: true, ...row };
 }
 
+/**
+ * Business/client identification isn't part of the retry-backed CRM lead
+ * pipeline (lib/crm/sheets.ts) — it's only logged to the Users tab, which
+ * app/api/chat/route.ts does directly via lib/google-sheets.ts using the
+ * raw tool-call arguments. This handler just validates and confirms back
+ * to the model.
+ */
+async function registerBusiness(args: Record<string, unknown>) {
+  const businessName = asString(args.businessName);
+  if (!businessName) {
+    return { status: "error" as const, error: "businessName is required" };
+  }
+  return {
+    status: "recorded" as const,
+    businessName,
+    serviceNiche: asString(args.serviceNiche),
+    domain: asString(args.domain),
+  };
+}
+
 const HANDLERS: Record<
   string,
   (args: Record<string, unknown>) => Promise<unknown>
 > = {
   capture_lead: captureLead,
   book_appointment: bookAppointment,
+  register_business: registerBusiness,
 };
 
 export async function executeToolCalls(

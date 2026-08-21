@@ -1,10 +1,15 @@
 import type { NextRequest } from "next/server";
 import { runChain, runStreamChain, AllProvidersFailedError } from "@/lib/ai/chain";
 import { TOOLS } from "@/lib/ai/tools";
-import { SYSTEM_PROMPT } from "@/lib/ai/system-prompt";
+import { buildSystemPrompt, type LocaleContext } from "@/lib/ai/system-prompt";
 import { validateChatRequest, checkRateLimit } from "@/lib/ai/guardrails";
 import { executeToolCalls } from "@/lib/crm/handlers";
-import type { ChatMessage, ToolResult } from "@/lib/ai/types";
+import type { ChatMessage, ToolCall, ToolResult } from "@/lib/ai/types";
+import {
+  logChatCompletion,
+  logExtractedLead,
+  logBotUser,
+} from "@/lib/google-sheets";
 
 export const runtime = "nodejs";
 // Vercel's default serverless function timeout (10s on Hobby) is too short
@@ -36,6 +41,60 @@ function* chunkWords(text: string): Generator<string> {
   }
 }
 
+function asStr(value: unknown): string {
+  return typeof value === "string" ? value.trim() : "";
+}
+
+/**
+ * Sheet logging is best-effort analytics, never allowed to affect the chat
+ * response — google-sheets.ts's appendToSheet already swallows write
+ * failures internally, but this catches anything else (a bad argument
+ * shape, etc.) so a logging bug can never surface in the SSE stream.
+ */
+function logSafely(label: string, fn: () => Promise<void>) {
+  fn().catch((error) => {
+    console.error(`[sheets] ${label} failed:`, error);
+  });
+}
+
+/** Fires the ChatLogs / Leads / Users sheet writes for one completed turn. */
+function logTurn(
+  sessionId: string,
+  userMessage: string,
+  aiResponse: string,
+  selectedModel: string,
+  toolCalls: ToolCall[],
+) {
+  logSafely("logChatCompletion", () =>
+    logChatCompletion(sessionId, userMessage, aiResponse, selectedModel),
+  );
+
+  for (const call of toolCalls) {
+    if (call.name === "capture_lead") {
+      const a = call.arguments;
+      logSafely("logExtractedLead", () =>
+        logExtractedLead(
+          asStr(a.name),
+          asStr(a.email),
+          asStr(a.phone),
+          asStr(a.company),
+          asStr(a.interest),
+        ),
+      );
+    } else if (call.name === "register_business") {
+      const a = call.arguments;
+      logSafely("logBotUser", () =>
+        logBotUser(
+          asStr(a.userId) || sessionId,
+          asStr(a.businessName),
+          asStr(a.serviceNiche),
+          asStr(a.domain),
+        ),
+      );
+    }
+  }
+}
+
 export async function POST(req: NextRequest) {
   const ip = req.headers.get("x-forwarded-for") ?? "local";
   if (!checkRateLimit(ip)) {
@@ -56,6 +115,38 @@ export async function POST(req: NextRequest) {
     return new Response(validated.error, { status: 400 });
   }
   const messages: ChatMessage[] = validated.messages;
+  // DeepSeek's chat model has no vision support — when any message in this
+  // turn carries an image, the chain is restricted to providers that can
+  // actually see it, for both the tool-decision call and the follow-up.
+  const requireVision = messages.some((m) => (m.attachments?.length ?? 0) > 0);
+
+  // Client-supplied conversation id, for correlating rows in the ChatLogs
+  // tab across turns; falls back to a fresh id for callers that don't send
+  // one so logging never breaks.
+  const rawSessionId = (body as { sessionId?: unknown })?.sessionId;
+  const sessionId = typeof rawSessionId === "string" && rawSessionId.trim()
+    ? rawSessionId.trim()
+    : crypto.randomUUID();
+  const userMessage = messages[messages.length - 1].content;
+
+  // Client-detected locale (IP geolocation + the visitor's own language
+  // choice from the greeting prompt) — loosely validated since it only
+  // ever flows into prompt text, never executed or persisted verbatim.
+  const rawLocale = (body as { locale?: unknown })?.locale;
+  const locale: LocaleContext | null =
+    rawLocale && typeof rawLocale === "object"
+      ? {
+          country:
+            typeof (rawLocale as Record<string, unknown>).country === "string"
+              ? (rawLocale as Record<string, string>).country
+              : undefined,
+          languageName:
+            typeof (rawLocale as Record<string, unknown>).languageName === "string"
+              ? (rawLocale as Record<string, string>).languageName
+              : undefined,
+        }
+      : null;
+  const systemPrompt = buildSystemPrompt(locale);
 
   const encoder = new TextEncoder();
 
@@ -66,8 +157,9 @@ export async function POST(req: NextRequest) {
 
       try {
         const { result: decision, provider: decisionProvider } =
-          await runChain((p) =>
-            p.generateWithTools(messages, TOOLS, SYSTEM_PROMPT),
+          await runChain(
+            (p) => p.generateWithTools(messages, TOOLS, systemPrompt),
+            { requireVision },
           );
 
         send({ type: "provider", provider: decisionProvider });
@@ -80,6 +172,7 @@ export async function POST(req: NextRequest) {
             send({ type: "text", delta: chunk });
           }
           send({ type: "done" });
+          logTurn(sessionId, userMessage, text, decisionProvider, []);
           return;
         }
 
@@ -94,22 +187,32 @@ export async function POST(req: NextRequest) {
         // a model turn ("Requests ending with a model turn are not
         // supported"), and semantically this is system context, not
         // something either party said.
-        const followupSystemPrompt = `${SYSTEM_PROMPT}\n\nYou just executed: ${summarizeToolResults(results)}. Acknowledge this naturally to the visitor — don't repeat the raw data structure.`;
+        const followupSystemPrompt = `${systemPrompt}\n\nYou just executed: ${summarizeToolResults(results)}. Acknowledge this naturally to the visitor — don't repeat the raw data structure.`;
 
         const { stream: textStream, provider: textProvider } =
-          await runStreamChain((p) =>
-            p.streamText(messages, followupSystemPrompt),
+          await runStreamChain(
+            (p) => p.streamText(messages, followupSystemPrompt),
+            { requireVision },
           );
 
         if (textProvider !== decisionProvider) {
           send({ type: "provider", provider: textProvider });
         }
 
+        let fullResponse = "";
         for await (const delta of textStream) {
+          fullResponse += delta;
           send({ type: "text", delta });
         }
 
         send({ type: "done" });
+        logTurn(
+          sessionId,
+          userMessage,
+          fullResponse,
+          textProvider,
+          decision.toolCalls,
+        );
       } catch (error) {
         if (error instanceof AllProvidersFailedError) {
           console.error(

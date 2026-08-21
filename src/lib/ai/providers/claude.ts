@@ -23,8 +23,37 @@ function toAnthropicTools(tools: ToolDefinition[]) {
   }));
 }
 
+function toAnthropicMessages(
+  messages: ChatMessage[],
+): Anthropic.MessageParam[] {
+  return messages.map((m) => {
+    if (!m.attachments?.length) {
+      return { role: m.role, content: m.content };
+    }
+    const content: Anthropic.ContentBlockParam[] = m.attachments.map(
+      (att) => ({
+        type: "image",
+        source: {
+          type: "base64",
+          // Anthropic's SDK types this narrowly; our guardrails already
+          // restrict uploads to png/jpeg/webp/gif before this is reached.
+          media_type: att.mimeType as
+            | "image/png"
+            | "image/jpeg"
+            | "image/webp"
+            | "image/gif",
+          data: att.data,
+        },
+      }),
+    );
+    if (m.content) content.push({ type: "text", text: m.content });
+    return { role: m.role, content };
+  });
+}
+
 export const claudeProvider: AiProvider = {
   id: "claude",
+  supportsVision: true,
 
   async generateWithTools(
     messages: ChatMessage[],
@@ -36,7 +65,7 @@ export const claudeProvider: AiProvider = {
       max_tokens: 1024,
       system: systemPrompt,
       tools: toAnthropicTools(tools),
-      messages: messages.map((m) => ({ role: m.role, content: m.content })),
+      messages: toAnthropicMessages(messages),
     });
 
     let text = "";
@@ -60,7 +89,7 @@ export const claudeProvider: AiProvider = {
       model: MODEL,
       max_tokens: 1024,
       system: systemPrompt,
-      messages: messages.map((m) => ({ role: m.role, content: m.content })),
+      messages: toAnthropicMessages(messages),
     });
 
     for await (const event of stream) {

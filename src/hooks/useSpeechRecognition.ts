@@ -9,19 +9,20 @@ export function useSpeechRecognition() {
   const [error, setError] = useState<string | null>(null);
   const recognitionRef = useRef<SpeechRecognition | null>(null);
 
-  const [isSupported] = useState(
-    () =>
-      typeof window !== "undefined" &&
-      !!(window.SpeechRecognition || window.webkitSpeechRecognition),
-  );
+  // Starts false to match SSR (no `window`); corrected client-side right
+  // after mount so the mic button doesn't flip in/out during hydration.
+  const [isSupported, setIsSupported] = useState(false);
 
   useEffect(() => {
+    // One-time mount correction for the SSR-safe default above, not a render loop.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setIsSupported(!!(window.SpeechRecognition || window.webkitSpeechRecognition));
     return () => {
       recognitionRef.current?.stop();
     };
   }, []);
 
-  const start = useCallback(() => {
+  const start = useCallback((lang = "en-US") => {
     if (!isSupported) {
       setError("Speech recognition is not supported in this browser.");
       return;
@@ -32,7 +33,7 @@ export function useSpeechRecognition() {
     const recognition = new SpeechRecognitionCtor();
     recognition.continuous = true;
     recognition.interimResults = true;
-    recognition.lang = "en-US";
+    recognition.lang = lang;
 
     recognition.onresult = (event: SpeechRecognitionEvent) => {
       let interim = "";

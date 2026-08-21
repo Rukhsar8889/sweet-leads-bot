@@ -15,7 +15,7 @@ const dmSans = DM_Sans({
 });
 
 export const metadata: Metadata = {
-  title: "AI Sales Agent",
+  title: "Sweet Leads Bot",
   description: "3D interactive AI voice/text sales agent",
 };
 

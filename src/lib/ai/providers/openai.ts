@@ -10,4 +10,5 @@ export const openaiProvider = createOpenAiCompatibleProvider({
   apiKeyEnv: "OPENAI_API_KEY",
   defaultModel: "gpt-4o-mini",
   modelEnv: "OPENAI_MODEL",
+  supportsVision: true,
 });

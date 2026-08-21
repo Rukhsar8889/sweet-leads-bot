@@ -1,4 +1,4 @@
-import { GoogleGenerativeAI, type Content } from "@google/generative-ai";
+import { GoogleGenerativeAI, type Content, type Part } from "@google/generative-ai";
 import type {
   AiProvider,
   ChatMessage,
@@ -36,9 +36,13 @@ function toGeminiTools(tools: ToolDefinition[]) {
 }
 
 function toGeminiContent(message: ChatMessage): Content {
+  const parts: Part[] = (message.attachments ?? []).map((att) => ({
+    inlineData: { mimeType: att.mimeType, data: att.data },
+  }));
+  if (message.content) parts.push({ text: message.content });
   return {
     role: message.role === "assistant" ? "model" : "user",
-    parts: [{ text: message.content }],
+    parts,
   };
 }
 
@@ -54,6 +58,7 @@ const LOW_THINKING_CONFIG = {
 
 export const geminiProvider: AiProvider = {
   id: "gemini",
+  supportsVision: true,
 
   async generateWithTools(
     messages: ChatMessage[],

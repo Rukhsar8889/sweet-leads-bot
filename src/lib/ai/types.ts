@@ -1,8 +1,16 @@
 export type ChatRole = "user" | "assistant";
 
+export type ImageAttachment = {
+  type: "image";
+  mimeType: string;
+  /** Base64-encoded image bytes, no data: URL prefix. */
+  data: string;
+};
+
 export type ChatMessage = {
   role: ChatRole;
   content: string;
+  attachments?: ImageAttachment[];
 };
 
 export type ToolCall = {
@@ -38,6 +46,7 @@ export type GenerateWithToolsResult = {
 
 export interface AiProvider {
   id: ProviderId;
+  supportsVision: boolean;
   generateWithTools(
     messages: ChatMessage[],
     tools: ToolDefinition[],

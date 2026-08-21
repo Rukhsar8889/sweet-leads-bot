@@ -22,10 +22,31 @@ function toTools(tools: ToolDefinition[]): OpenAI.Chat.ChatCompletionTool[] {
 function toMessages(
   messages: ChatMessage[],
   systemPrompt: string,
+  supportsVision: boolean,
 ): OpenAI.Chat.ChatCompletionMessageParam[] {
   return [
     { role: "system", content: systemPrompt },
-    ...messages.map((m) => ({ role: m.role, content: m.content })),
+    ...messages.map((m): OpenAI.Chat.ChatCompletionMessageParam => {
+      // Array `content` (image_url + text parts) is only valid on
+      // user-role messages in OpenAI's types — assistant messages must be
+      // plain strings. Attachments only ever originate from the visitor
+      // anyway, so gating on role is both the type-correct and the
+      // semantically-correct check. Also defensive on supportsVision: the
+      // chain filters non-vision providers (DeepSeek) out of the order
+      // entirely for any turn carrying an image, so that branch shouldn't
+      // normally run — but if it did, dropping the image is safer than
+      // sending a shape the API will reject.
+      if (m.role !== "user" || !m.attachments?.length || !supportsVision) {
+        return { role: m.role, content: m.content };
+      }
+      const content: OpenAI.Chat.ChatCompletionContentPart[] =
+        m.attachments.map((att) => ({
+          type: "image_url",
+          image_url: { url: `data:${att.mimeType};base64,${att.data}` },
+        }));
+      if (m.content) content.push({ type: "text", text: m.content });
+      return { role: "user", content };
+    }),
   ];
 }
 
@@ -35,6 +56,7 @@ type Config = {
   baseURL?: string;
   defaultModel: string;
   modelEnv: string;
+  supportsVision: boolean;
 };
 
 /**
@@ -53,6 +75,7 @@ export function createOpenAiCompatibleProvider(config: Config): AiProvider {
 
   return {
     id: config.id,
+    supportsVision: config.supportsVision,
 
     async generateWithTools(
       messages: ChatMessage[],
@@ -61,7 +84,7 @@ export function createOpenAiCompatibleProvider(config: Config): AiProvider {
     ): Promise<GenerateWithToolsResult> {
       const response = await client().chat.completions.create({
         model,
-        messages: toMessages(messages, systemPrompt),
+        messages: toMessages(messages, systemPrompt, config.supportsVision),
         tools: toTools(tools),
       });
 
@@ -81,7 +104,7 @@ export function createOpenAiCompatibleProvider(config: Config): AiProvider {
     async *streamText(messages: ChatMessage[], systemPrompt: string) {
       const stream = await client().chat.completions.create({
         model,
-        messages: toMessages(messages, systemPrompt),
+        messages: toMessages(messages, systemPrompt, config.supportsVision),
         stream: true,
       });
 

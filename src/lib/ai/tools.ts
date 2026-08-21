@@ -14,9 +14,16 @@ export const TOOLS: ToolDefinition[] = [
       type: "object",
       properties: {
         name: { type: "string", description: "The lead's name." },
+        email: { type: "string", description: "The lead's email address, if given." },
+        phone: { type: "string", description: "The lead's phone number, if given." },
+        company: {
+          type: "string",
+          description: "The company or business the lead represents, if mentioned.",
+        },
         contact: {
           type: "string",
-          description: "Email address or phone number to reach them at.",
+          description:
+            "Email address or phone number to reach them at. Only needed if neither email nor phone was captured separately.",
         },
         interest: {
           type: "string",
@@ -24,7 +31,32 @@ export const TOOLS: ToolDefinition[] = [
             "A short summary of what they're interested in or their use case.",
         },
       },
-      required: ["contact", "interest"],
+      required: ["interest"],
+    },
+  },
+  {
+    name: "register_business",
+    description:
+      "Record that a visitor represents a business that wants to use this product for their own company. Call this once you know their business name, even if other details are still missing.",
+    parameters: {
+      type: "object",
+      properties: {
+        userId: {
+          type: "string",
+          description:
+            "An identifier for this visitor, e.g. their email address. Omit if unknown.",
+        },
+        businessName: { type: "string", description: "The name of their business." },
+        serviceNiche: {
+          type: "string",
+          description: "The industry or service niche their business operates in.",
+        },
+        domain: {
+          type: "string",
+          description: "Their business's website domain, if known.",
+        },
+      },
+      required: ["businessName"],
     },
   },
   {

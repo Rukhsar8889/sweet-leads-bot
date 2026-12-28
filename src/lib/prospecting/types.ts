@@ -5,7 +5,8 @@ export type PlatformId =
   | "business_directories"
   | "facebook"
   | "pinterest"
-  | "google_maps";
+  | "google_maps"
+  | "web_presence_gaps";
 
 export type BusinessProfile = {
   serviceNiche: string;

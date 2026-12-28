@@ -10,7 +10,6 @@ import { maybeRunProspecting } from "@/lib/prospecting/trigger";
 import type { ChatMessage, ToolCall, ToolResult } from "@/lib/ai/types";
 import {
   logChatCompletion,
-  logExtractedLead,
   logBotUser,
 } from "@/lib/google-sheets";
 
@@ -60,7 +59,7 @@ function logSafely(label: string, fn: () => Promise<void>) {
   });
 }
 
-/** Fires the ChatLogs / Leads / Users sheet writes for one completed turn. */
+/** Fires chat analytics and business registration logs for one completed turn. Lead persistence is handled by the CRM tool handler. */
 function logTurn(
   sessionId: string,
   userMessage: string,
@@ -73,18 +72,7 @@ function logTurn(
   );
 
   for (const call of toolCalls) {
-    if (call.name === "capture_lead") {
-      const a = call.arguments;
-      logSafely("logExtractedLead", () =>
-        logExtractedLead(
-          asStr(a.name),
-          asStr(a.email),
-          asStr(a.phone),
-          asStr(a.company),
-          asStr(a.interest),
-        ),
-      );
-    } else if (call.name === "register_business") {
+    if (call.name === "register_business") {
       const a = call.arguments;
       logSafely("logBotUser", () =>
         logBotUser(

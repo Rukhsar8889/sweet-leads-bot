@@ -53,6 +53,19 @@ This is the bigger feature layered on top of the base chatbot, for visitors who 
 3. **Outreach (gated)** — actually messaging the found prospects is a separate, explicit step. The model will only call `start_outreach` after the business owner gives clear, affirmative confirmation ("yes, send it") — this is enforced by the tool's own instructions to the model, not a UI control. `lib/prospecting/outreach.ts` then sends capped-batch email/WhatsApp messages and logs every attempt to an `Outreach` sheet tab.
 4. **Calling** — intentionally **not implemented**. `lib/calling/twilio-stub.ts` documents the intended shape (Twilio + a TwiML webhook streaming the existing TTS voice) but throws if called. It's restricted by type to leads who gave consent through `capture_lead`/`book_appointment` — never Boolean-search prospects — because automated calls to non-consenting numbers are illegal per-call under TCPA and equivalent laws elsewhere.
 
+### Google Sheets lead output
+When Google Sheets credentials and a spreadsheet ID are configured, the app writes captured chat leads to the tab named by `GOOGLE_SHEET_TAB_NAME` (defaults to `Leads`). It writes each captured lead once.
+
+Use these columns in the lead tab, in order:
+
+`Timestamp | Type | Name | Contact | Interest | Preferred time | Source page`
+
+Public-search results are written to a separate `Prospects` tab with these columns:
+
+`Timestamp | Business name | Platform | Title | URL | Search snippet | Matched query`
+
+Create both tabs in the configured spreadsheet and share it with the service account as an editor. Prospect research requires `SERPER_API_KEY`; prospect-summary email requires `RESEND_API_KEY`. If a service is not configured, the chat must not promise its output.
+
 ### Multi-provider fallback
 Every AI call goes through `runChain`/`runStreamChain` (`lib/ai/chain.ts`), which tries providers in order (default Gemini → Claude → OpenAI → DeepSeek), time-boxing each attempt and falling through to the next on failure. If every provider fails (e.g. an account is out of credits), the visitor sees a friendly "having trouble connecting" message rather than an error.
 

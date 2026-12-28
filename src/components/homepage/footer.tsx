@@ -34,9 +34,9 @@ const BENTO_SOCIALS: BentoItem[] = SOCIAL_LINKS.slice(0, 5).map(({ label, icon: 
 }));
 
 const FILLER_TILES: FillerTile[] = [
-  { icon: <Radar className="size-8" />, label: "24/7 Active", eyebrow: "Always" },
-  { icon: <BrainCircuit className="size-8" />, label: "AI-Qualified", eyebrow: "Every Lead" },
-  { icon: <Workflow className="size-8" />, label: "CRM-Synced", eyebrow: "Instantly" },
+  { icon: <Radar className="size-8" />, label: "Website Chat", eyebrow: "Visitor Support" },
+  { icon: <BrainCircuit className="size-8" />, label: "AI-Assisted", eyebrow: "Conversation" },
+  { icon: <Workflow className="size-8" />, label: "Sheets Logging", eyebrow: "When Configured" },
 ];
 
 // Never rendered as real <img> sources — StaggeredGrid only uses this

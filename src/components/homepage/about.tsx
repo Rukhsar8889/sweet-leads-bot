@@ -14,21 +14,21 @@ const PROCESS_STEPS: MagneticSpotlightItem[] = [
     badge: <StepBadge n={1} />,
     title: "Ingest & Capture",
     description:
-      "Real-time visitor detection across your website, chat widgets, and social hooks — every prospect is caught the moment they show intent.",
+      "A visitor opens the website chat and shares a question or inquiry. The bot can capture contact details when the visitor provides them.",
   },
   {
     icon: <BrainCircuit className="size-5" />,
     badge: <StepBadge n={2} />,
     title: "AI Qualification & Scoring",
     description:
-      "The bot engages each prospect in natural conversation, asks your custom qualification questions, and scores lead intent instantly.",
+      "The AI responds to the visitor and can collect lead details through the chat flow. Responses depend on the configured AI provider and prompt.",
   },
   {
     icon: <Workflow className="size-5" />,
     badge: <StepBadge n={3} />,
     title: "Automated CRM Handshake",
     description:
-      "Qualified, high-value leads are routed straight to your calendar or CRM pipeline — 24/7, with zero manual handoff.",
+      "When Google Sheets credentials are configured, captured lead details can be logged there. Native CRM and calendar integrations are not currently available.",
   },
 ];
 
@@ -72,8 +72,7 @@ export function About() {
             </FlipText>
           </h2>
           <p className="mt-4 max-w-xl text-base text-slate-600 sm:text-lg">
-            From raw traffic to qualified pipeline in three automated steps — no manual triage,
-            no dropped leads.
+            The current flow is website chat, AI-assisted qualification, and optional Google Sheets lead logging.
           </p>
         </motion.div>
 

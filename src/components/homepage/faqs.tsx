@@ -7,29 +7,29 @@ import { FlipText } from "@/components/ui/flip-text";
 
 const FAQ_ITEMS: FaqItem[] = [
   {
-    question: "How does Sweet Leads Bot integrate with my existing CRM?",
+    question: "How are captured leads stored?",
     answer:
-      "Sweet Leads Bot connects natively to HubSpot, Salesforce, Pipedrive, and most major CRMs via one-click OAuth, or through our open webhook and REST API for custom stacks. Qualified leads sync in real time — no CSV exports, no manual re-entry.",
+      "When Google Sheets credentials are configured, captured lead details can be written to the configured spreadsheet. Native HubSpot, Salesforce, and Pipedrive integrations are not currently available.",
   },
   {
-    question: "Is the AI capable of qualifying leads 24/7 in real-time?",
+    question: "What can the AI chat do?",
     answer:
-      "Yes. The AI agent monitors and engages prospects around the clock, asking qualification questions, scoring responses, and routing hot leads to your team the moment they're ready — even while you sleep.",
+      "Visitors can chat with the AI, ask questions, and share contact or business details. It does not monitor social platforms or independently find prospects in real time.",
   },
   {
-    question: "How accurate is the lead scoring mechanism?",
+    question: "Does the app provide a verified lead-scoring accuracy?",
     answer:
-      "Our scoring model is trained on intent signals, firmographic data, and conversational context, and is continuously refined against your closed-won outcomes. Most teams see scoring accuracy improve to 90%+ match rates within the first few weeks of use.",
+      "No verified accuracy metric is currently available. AI responses are generated from the configured provider and conversation context, so they should be reviewed.",
   },
   {
-    question: "Can I customize the qualification questions the bot asks?",
+    question: "Can the chat collect qualification details?",
     answer:
-      "Absolutely. You define the qualification framework — budget, authority, need, timeline, or your own custom criteria — and the bot adapts its conversation flow and follow-up questions accordingly, no code required.",
+      "The chat can collect details through its configured prompt and tools. A self-service qualification-question editor is not currently available.",
   },
   {
-    question: "What is the setup and onboarding process like?",
+    question: "What needs to be configured before lead capture works?",
     answer:
-      "Most teams are live within a day. Connect your CRM, define your ideal customer profile and qualification criteria, and Sweet Leads Bot starts discovering and qualifying prospects immediately. Our team is available throughout onboarding to fine-tune the pipeline.",
+      "AI provider credentials are needed for AI replies. Google Sheets service-account credentials and a spreadsheet ID are needed for spreadsheet logging. Without Sheets configuration, lead capture reports that it is unavailable.",
   },
 ];
 

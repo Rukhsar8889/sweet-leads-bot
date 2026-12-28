@@ -30,7 +30,7 @@ export async function appendToSheet(tabName: string, values: (string | number)[]
   await sheets.spreadsheets.values.append({
     spreadsheetId: SPREADSHEET_ID,
     range: `${tabName}!A:Z`,
-    valueInputOption: 'USER_ENTERED',
+    valueInputOption: 'RAW',
     requestBody: {
       values: [[new Date().toISOString(), ...values]],
     },
@@ -46,7 +46,7 @@ async function appendRawToSheet(tabName: string, values: (string | number)[]) {
   await sheets.spreadsheets.values.append({
     spreadsheetId: SPREADSHEET_ID,
     range: `${tabName}!A:Z`,
-    valueInputOption: 'USER_ENTERED',
+    valueInputOption: 'RAW',
     requestBody: { values: [values] },
   });
 }
@@ -65,7 +65,7 @@ export async function appendRowsToSheet(
   await sheets.spreadsheets.values.append({
     spreadsheetId: SPREADSHEET_ID,
     range: `${tabName}!A:Z`,
-    valueInputOption: 'USER_ENTERED',
+    valueInputOption: 'RAW',
     requestBody: {
       values: rows.map((row) => [new Date().toISOString(), ...row]),
     },
@@ -97,7 +97,7 @@ export async function updateSheetRow(
   await sheets.spreadsheets.values.update({
     spreadsheetId: SPREADSHEET_ID,
     range: `${tabName}!A${rowNumber}:Z${rowNumber}`,
-    valueInputOption: 'USER_ENTERED',
+    valueInputOption: 'RAW',
     requestBody: { values: [values] },
   });
 }

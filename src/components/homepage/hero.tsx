@@ -7,10 +7,10 @@ import { PerspectiveGrid } from "@/components/ui/perspective-grid";
 import { FlipText } from "@/components/ui/flip-text";
 
 const PIPELINE_ROWS = [
-  { icon: Search, label: "Scanning LinkedIn & Instagram", detail: "Live" },
-  { icon: Radar, label: "127 prospects discovered", detail: "+12 today" },
-  { icon: CheckCircle2, label: "Scoring & qualifying leads", detail: "94% match avg." },
-  { icon: Flame, label: "3 hot leads ready to close", detail: "New" },
+  { icon: Search, label: "Visitor starts a chat", detail: "Step 1" },
+  { icon: Radar, label: "AI answers and qualifies", detail: "Step 2" },
+  { icon: CheckCircle2, label: "Lead details are captured", detail: "Step 3" },
+  { icon: Flame, label: "Optional Google Sheets logging", detail: "When configured" },
 ] as const;
 
 const FLOATING_PARTICLES = [
@@ -93,8 +93,7 @@ export function Hero() {
             variants={fadeUp}
             className="mt-6 max-w-lg text-base text-slate-400 sm:text-lg"
           >
-            Sweet Leads Bot uses AI to find, score, and deliver high-value prospects directly to your
-            pipeline 24/7.
+            Sweet Leads Bot answers website visitors, qualifies inquiries in chat, and can save lead details to Google Sheets when configured.
           </motion.p>
 
           <motion.div
@@ -150,13 +149,13 @@ export function Hero() {
 
           <div className="relative rounded-2xl border border-white/10 bg-white/[0.05] p-6 shadow-2xl backdrop-blur-xl">
             <div className="mb-5 flex items-center justify-between">
-              <span className="text-sm font-semibold text-white">Live Pipeline</span>
+              <span className="text-sm font-semibold text-white">Example Workflow</span>
               <span className="flex items-center gap-1.5 text-xs font-medium text-emerald-400">
                 <span className="relative flex size-2">
                   <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
                   <span className="relative inline-flex size-2 rounded-full bg-emerald-400" />
                 </span>
-                Active
+                Example
               </span>
             </div>
 

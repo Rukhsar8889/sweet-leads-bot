@@ -66,7 +66,7 @@ export async function appendLeadRow(row: LeadRow): Promise<void> {
     sheets.spreadsheets.values.append({
       spreadsheetId: sheetId,
       range: `${SHEET_TAB_NAME}!A:G`,
-      valueInputOption: "USER_ENTERED",
+      valueInputOption: "RAW",
       insertDataOption: "INSERT_ROWS",
       requestBody: { values: [toRowValues(row)] },
     }),

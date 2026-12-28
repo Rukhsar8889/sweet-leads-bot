@@ -7,6 +7,41 @@ import type { ToolDefinition } from "./types";
  */
 export const TOOLS: ToolDefinition[] = [
   {
+    name: "create_lead_sheet",
+    description:
+      "When a business user explicitly asks to find, prepare, or email prospect leads, run public search, create an XLSX lead spreadsheet with source URLs and snippets, and email that attachment to the business owner who provided the contact email. Ask for any missing business name, service niche, target audience/location, or requester email one at a time. Never email prospects or claim a weak website is confirmed from a snippet alone. This action does not send outreach to the prospects.",
+    parameters: {
+      type: "object",
+      properties: {
+        businessName: { type: "string", description: "The requester's business name." },
+        serviceNiche: { type: "string", description: "The requester's service niche." },
+        domain: { type: "string", description: "The requester's website domain, if known." },
+        targetAudience: { type: "string", description: "The customer/lead segment requested." },
+        targetLocation: { type: "string", description: "Target geography, or 'Global' if explicitly requested." },
+        contactEmail: { type: "string", description: "The business owner's email address that should receive the spreadsheet." },
+      },
+      required: ["businessName", "serviceNiche", "contactEmail"],
+    },
+  },
+  {
+    name: "mature_lead",
+    description:
+      "When the business owner asks to mature or prepare a specific lead for a call, research only public business pages, public competitor offers, and public market evidence via search. Return source-linked evidence for the AI to write a concise, personalized, permission-based call script comparing the requester's offer with publicly evidenced competitor positioning. Do not access private/confidential competitor records, invent facts or outcomes, contact the lead, or place a call. If the lead or requester's offer is unclear, ask for the missing details first.",
+    parameters: {
+      type: "object",
+      properties: {
+        businessName: { type: "string", description: "The requester's business name." },
+        serviceNiche: { type: "string", description: "The requester's service or offer to compare." },
+        targetLocation: { type: "string", description: "The target market location, if known." },
+        leadName: { type: "string", description: "The specific prospect business the user wants to mature." },
+        leadUrl: { type: "string", description: "A public source/profile URL for the prospect, if available." },
+        leadDomain: { type: "string", description: "The prospect's official domain, if verified." },
+        leadIndustry: { type: "string", description: "The prospect's industry, if known." },
+      },
+      required: ["businessName", "serviceNiche", "leadName"],
+    },
+  },
+  {
     name: "capture_lead",
     description:
       "Record a sales lead's contact details and what they're interested in. Call this as soon as the visitor shares enough information to follow up with them — don't wait until the end of the conversation.",

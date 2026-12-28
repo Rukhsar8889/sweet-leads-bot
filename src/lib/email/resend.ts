@@ -25,6 +25,7 @@ export async function sendEmail(params: {
   to: string;
   subject: string;
   html: string;
+  attachments?: Array<{ filename: string; content: Buffer | string }>;
 }): Promise<{ id: string } | null> {
   if (!isResendConfigured()) return null;
 
@@ -35,6 +36,7 @@ export async function sendEmail(params: {
         to: params.to,
         subject: params.subject,
         html: params.html,
+        attachments: params.attachments,
       }),
     { attempts: 2 },
   );

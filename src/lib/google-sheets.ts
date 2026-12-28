@@ -9,7 +9,10 @@ const auth = new google.auth.GoogleAuth({
     client_email: process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL,
     private_key: privateKey,
   },
-  scopes: ['https://www.googleapis.com/auth/spreadsheets'],
+  scopes: [
+    'https://www.googleapis.com/auth/spreadsheets',
+    'https://www.googleapis.com/auth/drive.file',
+  ],
 });
 
 const sheets = google.sheets({ version: 'v4', auth });
@@ -70,6 +73,104 @@ export async function appendRowsToSheet(
       values: rows.map((row) => [new Date().toISOString(), ...row]),
     },
   });
+}
+
+/** Creates a named tab on first use and leaves an existing tab untouched. */
+const ensuredTabs = new Set<string>();
+export async function ensureSheetTab(tabName: string): Promise<void> {
+  if (!SPREADSHEET_ID) throw new Error("GOOGLE_SHEET_ID is not set");
+  if (ensuredTabs.has(tabName)) return;
+  const metadata = await sheets.spreadsheets.get({
+    spreadsheetId: SPREADSHEET_ID,
+    fields: "sheets.properties.title",
+  });
+  const exists = metadata.data.sheets?.some((item) => item.properties?.title === tabName);
+  if (!exists) {
+    try {
+      await sheets.spreadsheets.batchUpdate({
+        spreadsheetId: SPREADSHEET_ID,
+        requestBody: { requests: [{ addSheet: { properties: { title: tabName } } }] },
+      });
+    } catch (error) {
+      // A concurrent invocation may have created the tab after the read.
+      const refreshed = await sheets.spreadsheets.get({
+        spreadsheetId: SPREADSHEET_ID,
+        fields: "sheets.properties.title",
+      });
+      if (!refreshed.data.sheets?.some((item) => item.properties?.title === tabName)) throw error;
+    }
+  }
+  ensuredTabs.add(tabName);
+}
+
+export type PublicProspectForSheet = {
+  platform: string;
+  title: string;
+  url: string;
+  snippet: string;
+  matchedQuery: string;
+  discoveredAt: string;
+};
+
+/** Creates a per-request native Google Sheet and shares it read-only with
+ * the requester. The central Prospects/LeadStages tabs remain the system log. */
+export async function createProspectSpreadsheet(params: {
+  businessName: string;
+  requesterEmail: string;
+  runId: string;
+  prospects: PublicProspectForSheet[];
+}): Promise<{ id: string; url: string }> {
+  const response = await sheets.spreadsheets.create({
+    requestBody: {
+      properties: { title: `Sweet Leads — ${params.businessName} — ${params.runId.slice(0, 8)}` },
+      sheets: [
+        { properties: { title: 'Prospect Leads', gridProperties: { frozenRowCount: 1 } } },
+        { properties: { title: 'Run Notes' } },
+      ],
+    },
+  });
+  const id = response.data.spreadsheetId;
+  if (!id) throw new Error('Google Sheets did not return a new spreadsheet ID');
+  const rows = [
+    ['Business', 'Source platform', 'Public result title', 'Public URL', 'Search evidence snippet', 'Matched query', 'Discovered at (UTC)', 'Qualification'],
+    ...params.prospects.map((prospect) => [
+      params.businessName,
+      prospect.platform,
+      prospect.title,
+      prospect.url,
+      prospect.snippet,
+      prospect.matchedQuery,
+      prospect.discoveredAt,
+      'Unverified — review public site before outreach',
+    ]),
+  ];
+  await sheets.spreadsheets.values.update({
+    spreadsheetId: id,
+    range: "'Prospect Leads'!A1:H" + rows.length,
+    valueInputOption: 'RAW',
+    requestBody: { values: rows },
+  });
+  await sheets.spreadsheets.values.update({
+    spreadsheetId: id,
+    range: "'Run Notes'!A1:B6",
+    valueInputOption: 'RAW',
+    requestBody: { values: [
+      ['Run ID', params.runId],
+      ['Business', params.businessName],
+      ['Created (UTC)', new Date().toISOString()],
+      ['Lead count', String(params.prospects.length)],
+      ['Evidence policy', 'Search-result evidence only. Each lead requires human review of the official website and public business details.'],
+      ['Outreach', 'No prospect was contacted by generating this sheet.'],
+    ] },
+  });
+  const drive = google.drive({ version: 'v3', auth });
+  await drive.permissions.create({
+    fileId: id,
+    sendNotificationEmail: false,
+    requestBody: { type: 'user', role: 'reader', emailAddress: params.requesterEmail },
+  });
+  const url = response.data.spreadsheetUrl ?? `https://docs.google.com/spreadsheets/d/${id}/edit`;
+  return { id, url };
 }
 
 /** Full-tab read — used for point lookups (find a user by email, find a
@@ -147,6 +248,7 @@ export async function appendProspectRows(
     matchedQuery: string;
   }>,
 ): Promise<void> {
+  await ensureSheetTab(PROSPECTS_TAB);
   await appendRowsToSheet(
     PROSPECTS_TAB,
     prospects.map((p) => [

@@ -49,8 +49,10 @@ An AI voice & text sales agent embedded on a website. It talks to visitors, answ
 This is the bigger feature layered on top of the base chatbot, for visitors who represent a business:
 
 1. **Discovery** — the model conducts a short, one-question-at-a-time interview (business name → niche → target audience/location → contact email), calling `register_business` as each fact is learned (`lib/crm/business-profile.ts` tracks when discovery is "complete").
-2. **Prospecting (automatic)** — once discovery is complete, `lib/prospecting/trigger.ts` fires in the background: it builds Boolean search queries per platform (LinkedIn, Instagram, Facebook, Pinterest, remote job boards, business directories, Google Maps — `lib/prospecting/queries.ts`), runs them through Serper.dev, dedupes/filters the results, and writes them to a `Prospects` sheet tab. It then emails the compiled list to the business owner via Resend. **This step never contacts a third party**, so it needs no confirmation.
-3. **Outreach (gated)** — actually messaging the found prospects is a separate, explicit step. The model will only call `start_outreach` after the business owner gives clear, affirmative confirmation ("yes, send it") — this is enforced by the tool's own instructions to the model, not a UI control. `lib/prospecting/outreach.ts` then sends capped-batch email/WhatsApp messages and logs every attempt to an `Outreach` sheet tab.
+2. **On-demand prospect sheet** — after discovery, the bot waits until the business owner asks for leads. `create_lead_sheet` searches public results, creates a native Google Sheet with result titles, source URLs, snippets, matched queries, and an unverified qualification state, shares it read-only with the requester's provided email, and emails that requester the link. If native Sheet creation/sharing fails, it emails an XLSX fallback. Search snippets alone never prove that a company has a weak website or SEO. The owner must review each prospect before outreach.
+3. **Lead maturation** — when the owner selects a prospect, `mature_lead` searches public business pages and competitor/market sources. The chat model prepares a call opener, discovery questions, source-based competitor context, an objection response, and a low-pressure next step. It must label hypotheses and gaps. No private competitor records are accessed; no call or email is sent by this step.
+4. **Stage history** — `LeadStages` is append-only and records research requested, search completed, each candidate discovered, sheet created, requester email delivery, competitor research, and script prepared. The tab is created automatically when the first stage is written. A failed stage records the error rather than reporting success.
+5. **Outreach (gated)** — actually messaging the found prospects is a separate, explicit step. The model will only call `start_outreach` after the business owner gives clear, affirmative confirmation ("yes, send it") — this is enforced by the tool's own instructions to the model, not a UI control. `lib/prospecting/outreach.ts` then sends capped-batch email/WhatsApp messages and logs every attempt to an `Outreach` sheet tab.
 4. **Calling** — intentionally **not implemented**. `lib/calling/twilio-stub.ts` documents the intended shape (Twilio + a TwiML webhook streaming the existing TTS voice) but throws if called. It's restricted by type to leads who gave consent through `capture_lead`/`book_appointment` — never Boolean-search prospects — because automated calls to non-consenting numbers are illegal per-call under TCPA and equivalent laws elsewhere.
 
 ### Google Sheets lead output
@@ -64,7 +66,11 @@ Public-search results are written to a separate `Prospects` tab with these colum
 
 `Timestamp | Business name | Platform | Title | URL | Search snippet | Matched query`
 
-Create both tabs in the configured spreadsheet and share it with the service account as an editor. Prospect research requires `SERPER_API_KEY`; prospect-summary email requires `RESEND_API_KEY`. If a service is not configured, the chat must not promise its output.
+Stage history is written to `LeadStages` with these columns:
+
+`Timestamp | Run ID | Business name | Stage | Status | Lead name | Lead URL | Details`
+
+Create the `Leads` tab in the configured spreadsheet and share it with the service account as an editor. `Prospects` and `LeadStages` are created automatically. The Google service account needs Sheets access and the `drive.file` scope so it can create a sheet and grant the requester read-only access. Prospect research requires `SERPER_API_KEY`; requester spreadsheet delivery requires `RESEND_API_KEY` and a valid `RESEND_FROM_EMAIL` sender/domain. If a service is not configured, the chat must not promise its output.
 
 ### Multi-provider fallback
 Every AI call goes through `runChain`/`runStreamChain` (`lib/ai/chain.ts`), which tries providers in order (default Gemini → Claude → OpenAI → DeepSeek), time-boxing each attempt and falling through to the next on failure. If every provider fails (e.g. an account is out of credits), the visitor sees a friendly "having trouble connecting" message rather than an error.

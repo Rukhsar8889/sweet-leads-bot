@@ -22,7 +22,11 @@ function quoted(term: string): string {
 }
 
 function niceLocation(profile: BusinessProfile): string | undefined {
-  return profile.targetLocation?.trim() || undefined;
+  const location = profile.targetLocation?.trim();
+  if (!location || /^(global|worldwide|anywhere|all countries)$/i.test(location)) {
+    return undefined;
+  }
+  return location;
 }
 
 export function buildBooleanQuery(
@@ -49,6 +53,8 @@ export function buildBooleanQuery(
       return `site:pinterest.com/ ${niche}${locationClause}`;
     case "google_maps":
       return `site:google.com/maps ${audience} AND ${niche}${locationClause}`;
+    case "web_presence_gaps":
+      return `${audience} ${locationClause} ("no website" OR "website coming soon" OR "website under construction" OR "needs SEO") ${niche}`;
   }
 }
 
@@ -56,13 +62,10 @@ export function buildAllQueries(
   profile: BusinessProfile,
 ): Record<PlatformId, string> {
   const platforms: PlatformId[] = [
-    "linkedin",
-    "instagram",
-    "remote_job_boards",
+    "web_presence_gaps",
     "business_directories",
-    "facebook",
-    "pinterest",
     "google_maps",
+    "linkedin",
   ];
   return Object.fromEntries(
     platforms.map((p) => [p, buildBooleanQuery(p, profile)]),

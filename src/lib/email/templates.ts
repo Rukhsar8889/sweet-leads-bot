@@ -45,6 +45,28 @@ export function buildProspectSummaryEmail(
   };
 }
 
+export function buildLeadSheetDeliveryEmail(
+  businessName: string,
+  count: number,
+  filename: string,
+  spreadsheetUrl?: string,
+): { subject: string; html: string } {
+  const delivery = spreadsheetUrl
+    ? `<p><a href="${escapeHtml(spreadsheetUrl)}">Open your Google Sheets lead list</a></p>`
+    : `<p>The XLSX lead sheet is attached to this email.</p>`;
+  return {
+    subject: `Your ${count} public prospect leads for ${businessName}`,
+    html: `<div style="font-family:sans-serif;color:#111;max-width:680px;margin:auto">
+      <h2>Your prospect spreadsheet is ready</h2>
+      <p>Your public-search lead sheet for <strong>${escapeHtml(businessName)}</strong> contains ${count} results.</p>
+      ${delivery}
+      <p>Each result is unverified. Review the business identity, official website, contact details, and fit before outreach. The sheet includes source URLs and the search evidence used.</p>
+      <p>No prospects were contacted. Reply in the bot to mature a lead for a public competitor and market comparison with a call script.</p>
+      ${spreadsheetUrl ? "" : `<p style="color:#666">Attachment: ${escapeHtml(filename)}</p>`}
+    </div>`,
+  };
+}
+
 export function buildOutreachPitchEmail(
   businessName: string,
   prospect: Prospect,

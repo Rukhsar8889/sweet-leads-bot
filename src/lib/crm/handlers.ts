@@ -2,6 +2,9 @@ import type { ToolCall, ToolResult } from "../ai/types";
 import { appendLeadRow, isSheetsConfigured } from "./sheets";
 import { normalizeBusinessProfileArgs, isDiscoveryComplete } from "./business-profile";
 import { runOutreachBatch, type OutreachChannel } from "../prospecting/outreach";
+import { createLeadSheetForRequester } from "../prospecting/trigger";
+import { researchLeadForMaturation } from "../prospecting/maturation";
+import { randomUUID } from "node:crypto";
 
 function asString(value: unknown): string | undefined {
   return typeof value === "string" && value.trim() ? value.trim() : undefined;
@@ -118,6 +121,31 @@ async function startOutreach(args: Record<string, unknown>) {
   };
 }
 
+async function createLeadSheet(args: Record<string, unknown>) {
+  const profile = normalizeBusinessProfileArgs(args);
+  const result = await createLeadSheetForRequester(profile);
+  return { ...result, attachmentPolicy: "Spreadsheet emailed only to the requester-provided contactEmail." };
+}
+
+async function matureLead(args: Record<string, unknown>) {
+  const businessName = asString(args.businessName);
+  const serviceNiche = asString(args.serviceNiche);
+  const leadName = asString(args.leadName);
+  if (!businessName || !serviceNiche || !leadName) {
+    return { status: "error" as const, error: "businessName, serviceNiche and leadName are required" };
+  }
+  return researchLeadForMaturation({
+    runId: randomUUID(),
+    businessName,
+    serviceNiche,
+    targetLocation: asString(args.targetLocation),
+    leadName,
+    leadUrl: asString(args.leadUrl),
+    leadDomain: asString(args.leadDomain),
+    leadIndustry: asString(args.leadIndustry),
+  });
+}
+
 const HANDLERS: Record<
   string,
   (args: Record<string, unknown>) => Promise<unknown>
@@ -126,6 +154,8 @@ const HANDLERS: Record<
   book_appointment: bookAppointment,
   register_business: registerBusiness,
   start_outreach: startOutreach,
+  create_lead_sheet: createLeadSheet,
+  mature_lead: matureLead,
 };
 
 export async function executeToolCalls(
